@@ -162,12 +162,25 @@ enum KimiReader {
     let (data, response) = try await URLSession.shared.data(for: request)
     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
     guard status == 200 else {
-      if status == 401 || status == 403 { throw UsageError.unauthorized(.kimi) }
+      // A refresh token that was revoked or already rotated away comes back as
+      // 400 `invalid_grant`: that is a re-login case, not a generic HTTP error.
+      if status == 401 || status == 403 || isInvalidGrant(data) {
+        throw UsageError.unauthorized(.kimi)
+      }
       throw UsageError.http(.kimi, status)
     }
     var refreshed = try JSONDecoder().decode(KimiCredentials.self, from: data)
     if refreshed.refreshToken == nil { refreshed.refreshToken = token }
     return refreshed
+  }
+
+  private static func isInvalidGrant(_ data: Data) -> Bool {
+    guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+      return false
+    }
+    if let code = root["error"] as? String { return code == "invalid_grant" }
+    if let object = root["error"] as? [String: Any] { return object["type"] as? String == "invalid_grant" }
+    return false
   }
 
   private static func save(_ credentials: KimiCredentials) throws {
