@@ -37,12 +37,40 @@ enum StatusPalette {
   }
 }
 
+/// Иконка SF Symbol, окрашенная в цвет текста: шаблонные изображения в
+/// NSImage.draw не наследуют цвет, поэтому тонируем через sourceAtop.
+enum RowGlyph {
+  static func tinted(_ name: String, pointSize: CGFloat = 9, _ color: NSColor) -> NSImage? {
+    let configuration = NSImage.SymbolConfiguration(pointSize: pointSize, weight: .medium)
+    guard let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+      .withSymbolConfiguration(configuration) else { return nil }
+    symbol.isTemplate = true
+    return NSImage(size: symbol.size, flipped: false) { rect in
+      symbol.draw(in: rect)
+      color.set()
+      rect.fill(using: .sourceAtop)
+      return true
+    }
+  }
+}
+
+/// Компактная строка окна: одна линия «название — остаток — дневной бюджет —
+/// сброс» и тонкая шкала под ней. Подробности (рабочие дни, формула) — в
+/// tooltip, чтобы не растягивать меню.
 final class LimitRowView: NSView {
+  private static let width: CGFloat = 310
+  private static let height: CGFloat = 46
+  private static let horizontalInset: CGFloat = 12
+
   private let limit: UsageWindow
+  private let budget: DailyBudget?
 
   init(limit: UsageWindow) {
     self.limit = limit
-    super.init(frame: NSRect(x: 0, y: 0, width: 390, height: 58))
+    let budget = limit.dailyBudget
+    self.budget = budget
+    super.init(frame: NSRect(x: 0, y: 0, width: Self.width, height: Self.height))
+    toolTip = Self.tooltip(limit, budget)
   }
 
   required init?(coder: NSCoder) { nil }
@@ -51,49 +79,108 @@ final class LimitRowView: NSView {
   override func draw(_ dirtyRect: NSRect) {
     super.draw(dirtyRect)
     let remaining = limit.remainingPercent
-    let labelAttributes: [NSAttributedString.Key: Any] = [
+    let valueAttributes: [NSAttributedString.Key: Any] = [
       .font: NSFont.monospacedSystemFont(ofSize: 13, weight: .semibold),
       .foregroundColor: NSColor.labelColor,
     ]
     let detailAttributes: [NSAttributedString.Key: Any] = [
-      .font: NSFont.systemFont(ofSize: 11, weight: .medium),
+      .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular),
       .foregroundColor: NSColor.secondaryLabelColor,
     ]
-    limit.title.draw(at: NSPoint(x: 14, y: 12), withAttributes: labelAttributes)
-    "\(remaining)%".draw(at: NSPoint(x: 136, y: 12), withAttributes: labelAttributes)
-    "left".draw(at: NSPoint(x: 174, y: 13), withAttributes: detailAttributes)
+    let textY: CGFloat = 9
+    let percentX: CGFloat = 112
+    limit.title.draw(at: NSPoint(x: Self.horizontalInset, y: textY), withAttributes: valueAttributes)
+    // Колонка процента фиксирована: строки в меню не «пляшут» от длины названия.
+    let percentText = "\(remaining)%"
+    percentText.draw(at: NSPoint(x: percentX, y: textY), withAttributes: valueAttributes)
+
+    // Справа блок «дневной бюджет + сброс». Сброс прижимается к правому краю,
+    // бюджет — левее него; если места до процента не хватает, бюджет теряет
+    // хвост «/день» (он остаётся в tooltip), но никогда не наезжает на процент.
+    var rightEdge = bounds.width - Self.horizontalInset
     if let resetsAt = limit.resetsAt {
-      let text = "reset \(Self.resetDescription(resetsAt))"
-      let size = text.size(withAttributes: detailAttributes)
-      text.draw(at: NSPoint(x: bounds.width - size.width - 14, y: 13), withAttributes: detailAttributes)
+      rightEdge = drawRight(Self.resetDescription(resetsAt), icon: "arrow.clockwise",
+                            right: rightEdge, y: textY + 1, attributes: detailAttributes) - 12
+    }
+    if let budget {
+      let value = String(format: "≤%.1f%%", budget.percentPerDay)
+      let budgetAttributes: [NSAttributedString.Key: Any] = [
+        .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium),
+        .foregroundColor: StatusPalette.color(limit.level),
+      ]
+      let percentEnd = percentX + percentText.size(withAttributes: valueAttributes).width
+      let full = value + "/день"
+      let width = groupWidth(full, icon: "calendar", attributes: budgetAttributes)
+      let text = rightEdge - width >= percentEnd + 10 ? full : value
+      drawRight(text, icon: "calendar", right: rightEdge, y: textY + 1, attributes: budgetAttributes)
     }
 
-    let bar = NSRect(x: 14, y: 36, width: bounds.width - 28, height: 8)
+    let bar = NSRect(x: Self.horizontalInset, y: 32, width: bounds.width - 2 * Self.horizontalInset, height: 6)
     NSColor.tertiaryLabelColor.withAlphaComponent(0.34).setFill()
-    NSBezierPath(roundedRect: bar, xRadius: 4, yRadius: 4).fill()
+    NSBezierPath(roundedRect: bar, xRadius: 3, yRadius: 3).fill()
     let width = bar.width * CGFloat(remaining) / 100
-    if width > 0 {
-      let colors: [NSColor]
-      switch limit.level {
-      case .ok: colors = [.systemTeal, .systemCyan]
-      case .mild: colors = [StatusPalette.mild, StatusPalette.mild.blended(withFraction: 0.35, of: .white) ?? StatusPalette.mild]
-      case .warning: colors = [StatusPalette.warning, StatusPalette.warning.blended(withFraction: 0.35, of: .white) ?? StatusPalette.warning]
-      case .critical: colors = [StatusPalette.critical, StatusPalette.critical.blended(withFraction: 0.35, of: .white) ?? StatusPalette.critical]
-      }
-      NSGradient(colors: colors)!.draw(
-        in: NSBezierPath(roundedRect: NSRect(x: bar.minX, y: bar.minY, width: width, height: bar.height),
-                         xRadius: 4, yRadius: 4), angle: 0
-      )
+    guard width > 0 else { return }
+    let colors: [NSColor]
+    switch limit.level {
+    case .ok: colors = [.systemTeal, .systemCyan]
+    case .mild: colors = [StatusPalette.mild, StatusPalette.mild.blended(withFraction: 0.35, of: .white) ?? StatusPalette.mild]
+    case .warning: colors = [StatusPalette.warning, StatusPalette.warning.blended(withFraction: 0.35, of: .white) ?? StatusPalette.warning]
+    case .critical: colors = [StatusPalette.critical, StatusPalette.critical.blended(withFraction: 0.35, of: .white) ?? StatusPalette.critical]
     }
+    NSGradient(colors: colors)!.draw(
+      in: NSBezierPath(roundedRect: NSRect(x: bar.minX, y: bar.minY, width: width, height: bar.height),
+                       xRadius: 3, yRadius: 3), angle: 0
+    )
+  }
+
+  /// Рисует «иконка + текст», прижав группу к правому краю. Возвращает левую
+  /// границу группы, чтобы следующая надпись встала с отступом от неё.
+  private func groupWidth(_ text: String, icon: String,
+                          attributes: [NSAttributedString.Key: Any]) -> CGFloat {
+    let color = attributes[.foregroundColor] as? NSColor ?? .secondaryLabelColor
+    let glyphWidth = (RowGlyph.tinted(icon, color)?.size.width ?? 0) + 3
+    return glyphWidth + text.size(withAttributes: attributes).width
+  }
+
+  @discardableResult
+  private func drawRight(_ text: String, icon: String, right: CGFloat, y: CGFloat,
+                         attributes: [NSAttributedString.Key: Any]) -> CGFloat {
+    let color = attributes[.foregroundColor] as? NSColor ?? .secondaryLabelColor
+    let textSize = text.size(withAttributes: attributes)
+    let glyph = RowGlyph.tinted(icon, color)
+    let glyphWidth = (glyph?.size.width ?? 0) + (glyph == nil ? 0 : 3)
+    let left = right - glyphWidth - textSize.width
+    let textLeft = left + glyphWidth
+    if let glyph {
+      let glyphY = y + (textSize.height - glyph.size.height) / 2
+      glyph.draw(in: NSRect(x: left, y: glyphY, width: glyph.size.width, height: glyph.size.height))
+    }
+    text.draw(at: NSPoint(x: textLeft, y: y), withAttributes: attributes)
+    return left
   }
 
   private static func resetDescription(_ date: Date) -> String {
     let interval = max(0, date.timeIntervalSinceNow)
     let formatter = DateComponentsFormatter()
-    formatter.allowedUnits = interval >= 86_400 ? [.day, .hour] : [.hour, .minute]
+    // Часы не нужны, когда до сброса дни: «19 д.» короче и не мешает бюджету.
+    formatter.allowedUnits = interval >= 2 * 86_400 ? [.day] : interval >= 86_400 ? [.day, .hour] : [.hour, .minute]
     formatter.unitsStyle = .abbreviated
     formatter.maximumUnitCount = 2
     return formatter.string(from: interval) ?? "now"
+  }
+
+  private static func tooltip(_ limit: UsageWindow, _ budget: DailyBudget?) -> String {
+    var parts = ["\(limit.title): осталось \(limit.remainingPercent)%"]
+    if let budget {
+      parts.append(String(format: "можно тратить ≤%.1f%% в день", budget.percentPerDay))
+      parts.append(budget.workingDays > 0
+        ? "рабочих дней до сброса: \(budget.workingDays) из \(budget.calendarDays)"
+        : "рабочих дней до сброса не осталось, счёт по \(budget.calendarDays) дн.")
+    }
+    if let resetsAt = limit.resetsAt {
+      parts.append("сброс через \(resetDescription(resetsAt))")
+    }
+    return parts.joined(separator: " · ")
   }
 }
 

@@ -13,8 +13,11 @@ func runSynchronously(_ body: @escaping @Sendable () async -> Int32) -> Never {
 }
 
 func snapshotText(_ snapshot: ProviderSnapshot) -> String {
-  let windows = snapshot.usage.windows.map {
-    "\($0.title): \($0.remainingPercent)% left (used=\($0.usedPercent), reset=\($0.resetsAt?.ISO8601Format() ?? "—"))"
+  let windows = snapshot.usage.windows.map { window in
+    let budget = window.dailyBudget.map {
+      ", day=\(String(format: "%.1f", $0.percentPerDay))% (work=\($0.workingDays)/\($0.calendarDays) days)"
+    } ?? ""
+    return "\(window.title): \(window.remainingPercent)% left (used=\(window.usedPercent), reset=\(window.resetsAt?.ISO8601Format() ?? "—")\(budget)"
   }.joined(separator: "; ")
   return "\(snapshot.provider.rawValue): \(windows)"
 }

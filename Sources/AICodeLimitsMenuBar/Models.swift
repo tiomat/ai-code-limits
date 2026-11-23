@@ -48,6 +48,39 @@ struct UsageWindow {
     case .rolling: return remaining <= 10 ? .mild : .ok
     }
   }
+
+  /// Бюджет «дотянуть до обновления»: остаток делим на рабочие дни до сброса.
+  /// Существует только для месячных окон с известной датой сброса.
+  var dailyBudget: DailyBudget? {
+    guard kind == .monthly, let resetsAt, resetsAt > Date() else { return nil }
+    let calendar = Calendar.current
+    let start = calendar.startOfDay(for: Date())
+    let end = calendar.startOfDay(for: resetsAt)
+    let calendarDays = max(1, calendar.dateComponents([.day], from: start, to: end).day ?? 1)
+    var workingDays = 0
+    for offset in 0..<calendarDays {
+      guard let day = calendar.date(byAdding: .day, value: offset, to: start) else { continue }
+      let weekday = calendar.component(.weekday, from: day)
+      if weekday != 1, weekday != 7 { workingDays += 1 }
+    }
+    // Если рабочих дней не осталось (сброс в выходные), считаем по календарным.
+    let spendDays = workingDays > 0 ? workingDays : calendarDays
+    let remaining = max(0, min(100, 100 - usedPercent))
+    // Вниз, а не арифметически: лишняя десятая в день — это перерасход к сбросу.
+    var perDay = (remaining / Double(spendDays) * 10).rounded(.down) / 10
+    if remaining > 0 { perDay = max(0.1, perDay) }
+    return DailyBudget(percentPerDay: perDay, workingDays: workingDays, calendarDays: calendarDays)
+  }
+}
+
+/// Дневной бюджет остатка месячной квоты: сколько процентов можно тратить
+/// в день, чтобы дотянуть до даты обновления подписки.
+struct DailyBudget {
+  let percentPerDay: Double
+  /// Рабочие дни (пн–пт) до сброса; 0 — до сброса их не осталось.
+  let workingDays: Int
+  /// Календарные дни до сброса (сегодня включительно).
+  let calendarDays: Int
 }
 
 struct ProviderUsage {
