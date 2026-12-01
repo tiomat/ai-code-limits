@@ -5,7 +5,7 @@ enum OpenCodeReader {
 
   static func fetch() async throws -> ProviderSnapshot {
     let data = try await request(key: credential())
-    let root = try jsonObject(data)
+    let root = try jsonObject(data, provider: .go)
     guard let usage = root["usage"] as? [String: Any] else {
       throw UsageError.malformed(.go, "нет usage")
     }

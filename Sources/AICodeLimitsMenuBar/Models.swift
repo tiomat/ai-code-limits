@@ -95,13 +95,13 @@ struct ProviderSnapshot {
 }
 
 enum Provider: String, CaseIterable {
-  case kimi = "Kimi"
+  case modelark = "ModelArk"
   case go = "Go"
   case qwen = "Qwen"
 
   var shortTitle: String {
     switch self {
-    case .kimi: "K"
+    case .modelark: "A"
     case .go: "G"
     case .qwen: "Q"
     }
@@ -109,7 +109,7 @@ enum Provider: String, CaseIterable {
 
   var heading: String {
     switch self {
-    case .kimi: "Kimi Coding"
+    case .modelark: "ModelArk Coding Plan"
     case .go: "OpenCode Go"
     case .qwen: "Qwen Token Plan"
     }
@@ -117,7 +117,8 @@ enum Provider: String, CaseIterable {
 
   var dashboard: URL {
     switch self {
-    case .kimi: URL(string: "https://www.kimi.ai/code/console")!
+    case .modelark:
+      URL(string: "https://ai.byteplus.com/ark/region:ap-southeast-1/subscription/coding-plan")!
     case .go: URL(string: "https://opencode.ai/auth")!
     case .qwen: URL(string: "https://home.qwencloud.com/analytics/token-plan/individual")!
     }
@@ -125,7 +126,7 @@ enum Provider: String, CaseIterable {
 
   func fetch() async throws -> ProviderSnapshot {
     switch self {
-    case .kimi: try await KimiReader.fetch()
+    case .modelark: try await ModelArkReader.fetch()
     case .go: try await OpenCodeReader.fetch()
     case .qwen: try await QwenReader.fetch()
     }
@@ -133,7 +134,7 @@ enum Provider: String, CaseIterable {
 
   func raw() async throws -> String {
     switch self {
-    case .kimi: try await KimiReader.raw()
+    case .modelark: try await ModelArkReader.raw()
     case .go: try await OpenCodeReader.raw()
     case .qwen: try await QwenReader.raw()
     }
@@ -151,9 +152,14 @@ enum UsageError: LocalizedError {
     switch self {
     case let .noCredentials(message): message
     case let .unauthorized(provider):
-      provider == .qwen
-        ? "Qwen Cloud отклонил авторизацию. Войдите заново на home.qwencloud.com и обновите cookie."
-        : "\(provider.rawValue) отклонил авторизацию. Войдите заново в CLI."
+      switch provider {
+      case .qwen:
+        "Qwen Cloud отклонил авторизацию. Войдите заново на home.qwencloud.com и обновите cookie."
+      case .modelark:
+        "BytePlus отклонил авторизацию. Войдите заново на ai.byteplus.com и обновите cookie."
+      case .go:
+        "\(provider.rawValue) отклонил авторизацию. Войдите заново в CLI."
+      }
     case let .http(provider, code): "\(provider.rawValue) вернул HTTP \(code)."
     case let .malformed(provider, detail): "\(provider.rawValue): не удалось разобрать ответ (\(detail))."
     case let .command(message): message
@@ -186,9 +192,9 @@ func resetDate(_ object: [String: Any]) -> Date? {
   return nil
 }
 
-func jsonObject(_ data: Data) throws -> [String: Any] {
+func jsonObject(_ data: Data, provider: Provider) throws -> [String: Any] {
   guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-    throw UsageError.malformed(.kimi, "ожидался JSON-объект")
+    throw UsageError.malformed(provider, "ожидался JSON-объект")
   }
   return object
 }

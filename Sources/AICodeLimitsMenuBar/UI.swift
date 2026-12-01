@@ -194,7 +194,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     statusItem.button?.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
-    statusItem.button?.title = "K …  G …  Q …"
+    statusItem.button?.title = "A …  G …  Q …"
     rebuildMenu()
     refresh()
     refreshTimer = Timer.scheduledTimer(
@@ -208,10 +208,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     guard !fetching else { return }
     fetching = true
     Task { [weak self] in
-      async let kimi = result { try await KimiReader.fetch() }
+      async let modelark = result { try await ModelArkReader.fetch() }
       async let go = result { try await OpenCodeReader.fetch() }
       async let qwen = result { try await QwenReader.fetch() }
-      let results = await [Provider.kimi: kimi, Provider.go: go, Provider.qwen: qwen]
+      let results = await [Provider.modelark: modelark, Provider.go: go, Provider.qwen: qwen]
       await MainActor.run {
         guard let self else { return }
         for (provider, result) in results {
@@ -289,7 +289,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     if !errors.isEmpty { append(" ·!", StatusPalette.warning) }
     statusItem.button?.attributedTitle = title
-    statusItem.button?.toolTip = "Kimi Coding · OpenCode Go · Qwen Token Plan — остаток лимитов, %"
+    statusItem.button?.toolTip = "ModelArk Coding Plan · OpenCode Go · Qwen Token Plan — остаток лимитов, %"
   }
 
   private func freshness(_ timestamp: Date) -> String {
