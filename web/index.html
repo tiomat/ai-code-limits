@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Лимиты AI</title>
+<meta name="description" content="Остатки лимитов ModelArk Coding Plan, OpenCode Go и Qwen Token Plan">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Лимиты">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f2f3f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0c10" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<style>
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  :root {
+    color-scheme: light dark;
+    --bg: #f2f3f5;
+    --card: #ffffff;
+    --text: #0f1115;
+    --muted: #6b7280;
+    --line: rgba(15, 17, 21, .08);
+    --shadow: 0 1px 2px rgba(15, 17, 21, .04), 0 8px 24px rgba(15, 17, 21, .05);
+    --track: rgba(15, 17, 21, .08);
+    --ok: #0f9f9a;
+    --ok2: #2ec4bd;
+    --mild: #6b7280;
+    --mild2: #9ca3af;
+    --warn: #b45309;
+    --warn2: #f59e0b;
+    --crit: #b91c1c;
+    --crit2: #ef4444;
+    --radius: 18px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0a0c10;
+      --card: #141821;
+      --text: #eceef2;
+      --muted: #98a1b2;
+      --line: rgba(255, 255, 255, .08);
+      --shadow: 0 1px 0 rgba(255, 255, 255, .03) inset, 0 10px 30px rgba(0, 0, 0, .35);
+      --track: rgba(255, 255, 255, .09);
+      --ok: #4fd1c5;
+      --ok2: #8be9df;
+      --mild: #98a1b2;
+      --mild2: #c3cad6;
+      --warn: #f0a44a;
+      --warn2: #ffd08a;
+      --crit: #ef7b73;
+      --crit2: #ffb0aa;
+    }
+  }
+  body {
+    margin: 0;
+    min-height: 100svh;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+    font-variant-numeric: tabular-nums;
+    padding: calc(18px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-left))
+             calc(24px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-right));
+    -webkit-font-smoothing: antialiased;
+  }
+  main { max-width: 640px; margin: 0 auto; }
+  .page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 2px 18px; }
+  h1 { font-size: 28px; letter-spacing: -.02em; margin: 0; }
+  #subtitle { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+  #refresh {
+    width: 42px; height: 42px; flex: none; border-radius: 50%;
+    border: 1px solid var(--line); background: var(--card); color: var(--text);
+    font-size: 20px; line-height: 1; cursor: pointer;
+    box-shadow: var(--shadow); transition: transform .15s ease;
+  }
+  #refresh:active { transform: scale(.94); }
+  #refresh.spinning { animation: spin .7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .banner {
+    padding: 12px 14px; border-radius: 14px; margin: 0 0 14px; font-size: 13.5px;
+    background: color-mix(in srgb, var(--warn) 13%, transparent); color: var(--warn);
+  }
+  .banner.error { background: color-mix(in srgb, var(--crit) 13%, transparent); color: var(--crit); }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    box-shadow: var(--shadow); padding: 18px; margin-bottom: 14px;
+  }
+  .card-head { display: flex; align-items: flex-start; gap: 12px; }
+  .badge {
+    --level: var(--ok);
+    width: 38px; height: 38px; flex: none; border-radius: 11px;
+    display: grid; place-items: center; font-size: 17px; font-weight: 700;
+    background: color-mix(in srgb, var(--level) 16%, transparent);
+    color: var(--level);
+  }
+  .badge[data-level="mild"] { --level: var(--mild); }
+  .badge[data-level="warning"] { --level: var(--warn); }
+  .badge[data-level="critical"] { --level: var(--crit); }
+  .card-title { min-width: 0; }
+  .card-title h2 { margin: 0; font-size: 16.5px; letter-spacing: -.01em; }
+  .workspace { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; }
+  .age { margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .age.stale { color: var(--warn); }
+  .windows { margin-top: 15px; display: grid; gap: 17px; }
+  .window { --level: var(--ok); --level2: var(--ok2); }
+  .window[data-level="mild"] { --level: var(--mild); --level2: var(--mild2); }
+  .window[data-level="warning"] { --level: var(--warn); --level2: var(--warn2); }
+  .window[data-level="critical"] { --level: var(--crit); --level2: var(--crit2); }
+  .window-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+  .window-title {
+    font-size: 12px; font-weight: 600; letter-spacing: .04em; color: var(--muted);
+  }
+  .pct { font-size: 30px; font-weight: 700; line-height: 1; letter-spacing: -.03em; color: var(--level); }
+  .pct small { font-size: 14px; font-weight: 600; color: var(--muted); margin-left: 1px; }
+  .bar { height: 8px; margin-top: 8px; border-radius: 999px; background: var(--track); overflow: hidden; }
+  .bar i {
+    display: block; height: 100%; border-radius: inherit;
+    background: linear-gradient(90deg, var(--level), var(--level2));
+    transition: width .4s ease;
+  }
+  .meta { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; color: var(--muted); font-size: 12px; }
+  .meta .budget { color: var(--level); font-weight: 600; }
+  .empty { margin: 12px 0 0; color: var(--muted); font-size: 14px; }
+  .error {
+    margin-top: 12px; padding: 10px 12px; border-radius: 12px;
+    background: color-mix(in srgb, var(--crit) 12%, transparent);
+    color: var(--crit); font-size: 13px;
+  }
+  .card-foot { margin-top: 14px; display: flex; justify-content: flex-end; }
+  .dashboard { color: var(--muted); text-decoration: none; font-size: 12.5px; }
+  .dashboard:hover { color: var(--text); }
+  footer { margin-top: 22px; text-align: center; color: var(--muted); font-size: 12px; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
+</style>
+</head>
+<body>
+<main>
+  <header class="page-head">
+    <div>
+      <h1>Лимиты AI</h1>
+      <p id="subtitle">читаю…</p>
+    </div>
+    <button id="refresh" type="button" aria-label="Обновить" title="Обновить">↻</button>
+  </header>
+  <div id="banner" class="banner" hidden></div>
+  <section id="providers" class="providers" aria-live="polite"></section>
+  <footer>
+    <p>Страница читает <code>limits.json</code>.<br>Приложение на Mac обновляет его раз в 2 минуты.</p>
+  </footer>
+</main>
+<script>
+  const providersEl = document.getElementById('providers');
+  const subtitle = document.getElementById('subtitle');
+  const banner = document.getElementById('banner');
+  const refreshButton = document.getElementById('refresh');
+
+  const LEVEL = { ok: 0, mild: 1, warning: 2, critical: 3 };
+  const LEVEL_NAMES = ['ok', 'mild', 'warning', 'critical'];
+  const relative = new Intl.RelativeTimeFormat('ru', { numeric: 'auto' });
+  const absolute = new Intl.DateTimeFormat('ru-RU', {
+    day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'
+  });
+
+  const state = { data: null, error: null };
+
+  function escapeHTML(value) {
+    return String(value).replace(/[&<>"']/g, (character) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[character]);
+  }
+
+  function ago(iso) {
+    const time = Date.parse(iso);
+    if (!Number.isFinite(time)) return '';
+    const diff = time - Date.now();
+    if (diff > 0) return 'только что';
+    const abs = Math.abs(diff);
+    if (abs < 45_000) return 'только что';
+    if (abs < 3_600_000) return relative.format(Math.round(diff / 60_000), 'minute');
+    if (abs < 86_400_000) return relative.format(Math.round(diff / 3_600_000), 'hour');
+    return relative.format(Math.round(diff / 86_400_000), 'day');
+  }
+
+  function isStale(iso) {
+    const time = Date.parse(iso);
+    return !Number.isFinite(time) || Date.now() - time > 10 * 60_000;
+  }
+
+  function compact(seconds) {
+    seconds = Math.max(0, Math.floor(seconds));
+    const days = Math.floor(seconds / 86_400);
+    const hours = Math.floor((seconds % 86_400) / 3_600);
+    const minutes = Math.floor((seconds % 3_600) / 60);
+    if (days > 0) return days + ' д.' + (hours ? ' ' + hours + ' ч.' : '');
+    if (hours > 0) return hours + ' ч.' + (minutes ? ' ' + minutes + ' м.' : '');
+    return minutes + ' м.';
+  }
+
+  function resetMarkup(limit) {
+    if (!limit.resets_at) return '';
+    const time = Date.parse(limit.resets_at);
+    if (!Number.isFinite(time)) return '';
+    const left = time - Date.now();
+    const label = left > 0 ? 'сброс через ' + compact(left / 1000) : 'сброс прошёл';
+    return '<span title="' + escapeHTML(absolute.format(new Date(time))) + '">⟳ ' + escapeHTML(label) + '</span>';
+  }
+
+  function budgetMarkup(limit) {
+    const budget = limit.daily_budget;
+    if (!budget) return '';
+    const perDay = Number(budget.percent_per_day);
+    if (!Number.isFinite(perDay)) return '';
+    const days = budget.working_days > 0
+      ? budget.working_days + ' раб. дн.'
+      : 'по календарным';
+    return '<span class="budget">≤' + perDay.toFixed(1) + '%/день</span><span>' + days + '</span>';
+  }
+
+  function windowMarkup(limit) {
+    const level = LEVEL_NAMES.includes(limit.level) ? limit.level : 'ok';
+    const remaining = Math.max(0, Math.min(100, Math.round(Number(limit.remaining_percent) || 0)));
+    return [
+      '<div class="window" data-level="' + level + '">',
+        '<div class="window-row">',
+          '<span class="window-title">' + escapeHTML(limit.title || 'лимит') + '</span>',
+          '<span class="pct">' + remaining + '<small>%</small></span>',
+        '</div>',
+        '<div class="bar" role="progressbar" aria-label="' + escapeHTML(limit.title || 'лимит') + ': осталось ' + remaining + '%" aria-valuenow="' + remaining + '" aria-valuemin="0" aria-valuemax="100">',
+          '<i style="width:' + remaining + '%"></i>',
+        '</div>',
+        '<div class="meta">' + resetMarkup(limit) + budgetMarkup(limit) + '</div>',
+      '</div>'
+    ].join('');
+  }
+
+  function providerMarkup(provider) {
+    const windows = Array.isArray(provider.windows) ? provider.windows : [];
+    const durable = windows.filter((limit) => limit.kind !== 'rolling');
+    const agenda = durable.length ? durable : windows;
+    const worst = agenda.reduce((max, limit) => Math.max(max, LEVEL[limit.level] ?? 0), 0);
+    const level = LEVEL_NAMES[worst];
+
+    const age = provider.updated_at
+      ? '<span class="age' + (isStale(provider.updated_at) ? ' stale' : '') + '">' + escapeHTML(ago(provider.updated_at)) + '</span>'
+      : '';
+    const workspace = provider.workspace
+      ? '<p class="workspace">' + escapeHTML(provider.workspace) + '</p>'
+      : '';
+    const body = windows.length
+      ? windows.map(windowMarkup).join('')
+      : '<p class="empty">Нет данных</p>';
+    const error = provider.error
+      ? '<div class="error">' + escapeHTML(provider.error) + '</div>'
+      : '';
+    const dashboard = provider.dashboard
+      ? '<a class="dashboard" href="' + escapeHTML(provider.dashboard) + '" rel="noopener">Открыть консоль ↗</a>'
+      : '';
+
+    return [
+      '<article class="card">',
+        '<header class="card-head">',
+          '<span class="badge" data-level="' + level + '">' + escapeHTML(provider.short || '?') + '</span>',
+          '<div class="card-title">',
+            '<h2>' + escapeHTML(provider.name || provider.id || 'Провайдер') + '</h2>',
+            workspace,
+          '</div>',
+          age,
+        '</header>',
+        '<div class="windows">' + body + '</div>',
+        error,
+        dashboard ? '<div class="card-foot">' + dashboard + '</div>' : '',
+      '</article>'
+    ].join('');
+  }
+
+  function showBanner(text, kind) {
+    banner.hidden = false;
+    banner.textContent = text;
+    banner.className = 'banner' + (kind === 'error' ? ' error' : '');
+  }
+
+  function hideBanner() {
+    banner.hidden = true;
+    banner.textContent = '';
+  }
+
+  function render() {
+    if (!state.data) {
+      subtitle.textContent = state.error ? 'нет связи с Mac' : 'читаю…';
+      if (state.error) {
+        providersEl.innerHTML = '<article class="card"><div class="error">' +
+          escapeHTML(state.error.message) + '</div></article>';
+      }
+      return;
+    }
+
+    const data = state.data;
+    const generated = data.generated_at ? Date.parse(data.generated_at) : NaN;
+    subtitle.textContent = Number.isFinite(generated)
+      ? 'обновлено ' + ago(data.generated_at)
+      : 'нет времени обновления';
+
+    if (Number.isFinite(generated) && isStale(data.generated_at)) {
+      showBanner('Последнее обновление: ' + ago(data.generated_at) +
+        '. Приложение на Mac, возможно, не запущено — показаны старые данные.');
+    } else if (state.error) {
+      showBanner('Не удалось перечитать limits.json: ' + state.error.message +
+        '. Показаны последние данные.');
+    } else {
+      hideBanner();
+    }
+
+    providersEl.innerHTML = (Array.isArray(data.providers) ? data.providers : [])
+      .map(providerMarkup).join('');
+  }
+
+  async function load() {
+    refreshButton.classList.add('spinning');
+    const started = Date.now();
+    try {
+      const response = await fetch('limits.json?ts=' + Date.now(), { cache: 'no-store' });
+      if (!response.ok) {
+        throw new Error(response.status === 404
+          ? 'limits.json ещё не создан — приложение на Mac не запускалось'
+          : 'HTTP ' + response.status);
+      }
+      state.data = await response.json();
+      state.error = null;
+      render();
+    } catch (error) {
+      state.error = error instanceof Error ? error : new Error(String(error));
+      render();
+    } finally {
+      const wait = Math.max(0, 450 - (Date.now() - started));
+      setTimeout(() => refreshButton.classList.remove('spinning'), wait);
+    }
+  }
+
+  refreshButton.addEventListener('click', load);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) load();
+  });
+
+  load();
+  setInterval(render, 30_000);
+  setInterval(() => { if (!document.hidden) load(); }, 60_000);
+</script>
+</body>
+</html>

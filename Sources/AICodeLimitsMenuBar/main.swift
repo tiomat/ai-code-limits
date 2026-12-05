@@ -23,6 +23,9 @@ func snapshotText(_ snapshot: ProviderSnapshot) -> String {
 }
 
 let arguments = CommandLine.arguments
+let wantsJSON = arguments.contains("--json")
+let writesWeb = arguments.contains("--write-web")
+
 if arguments.contains("--raw") {
   runSynchronously {
     for provider in Provider.allCases {
@@ -33,17 +36,42 @@ if arguments.contains("--raw") {
   }
 } else if arguments.contains("--snapshot") {
   runSynchronously {
-    var failed = false
+    let fetched = await fetchAllProviders()
     for provider in Provider.allCases {
-      do {
-        let snapshot = try await provider.fetch()
+      if let snapshot = fetched.snapshots[provider] {
         print(snapshotText(snapshot))
-      } catch {
-        failed = true
-        print("\(provider.rawValue): error=\((error as? UsageError)?.errorDescription ?? error.localizedDescription)")
+      }
+      if let error = fetched.errors[provider] {
+        print("\(provider.rawValue): error=\(usageMessage(error))")
       }
     }
-    return failed ? 1 : 0
+    return fetched.errors.isEmpty ? 0 : 1
+  }
+} else if wantsJSON || writesWeb {
+  runSynchronously {
+    let fetched = await fetchAllProviders()
+    if wantsJSON {
+      do {
+        let data = try webSnapshotData(snapshots: fetched.snapshots, errors: fetched.errors)
+        FileHandle.standardOutput.write(data)
+        print()
+      } catch {
+        FileHandle.standardError.write(Data("\(error.localizedDescription)\n".utf8))
+        return 1
+      }
+    }
+    if writesWeb {
+      do {
+        let url = try WebSnapshotStore.write(
+          snapshots: fetched.snapshots, errors: fetched.errors
+        )
+        print(url.path)
+      } catch {
+        FileHandle.standardError.write(Data("\(error.localizedDescription)\n".utf8))
+        return 1
+      }
+    }
+    return fetched.errors.isEmpty ? 0 : 1
   }
 } else {
   let app = NSApplication.shared

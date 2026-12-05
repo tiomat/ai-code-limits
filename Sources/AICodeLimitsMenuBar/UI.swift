@@ -1,10 +1,6 @@
 import AppKit
 import Foundation
 
-func result<T>(_ operation: () async throws -> T) async -> Result<T, Error> {
-  do { return .success(try await operation()) } catch { return .failure(error) }
-}
-
 /// Приглушённая, адаптивная к теме палитра. Яркие systemRed/systemOrange плохо
 /// читаются в строке меню (особенно на светлой теме), поэтому здесь глубокий
 /// кирпичный / янтарный для светлой и мягкий коралл / янтарь для тёмной.
@@ -208,23 +204,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     guard !fetching else { return }
     fetching = true
     Task { [weak self] in
-      async let modelark = result { try await ModelArkReader.fetch() }
-      async let go = result { try await OpenCodeReader.fetch() }
-      async let qwen = result { try await QwenReader.fetch() }
-      let results = await [Provider.modelark: modelark, Provider.go: go, Provider.qwen: qwen]
+      let fetched = await fetchAllProviders()
       await MainActor.run {
         guard let self else { return }
-        for (provider, result) in results {
-          switch result {
-          case let .success(snapshot):
-            self.snapshots[provider] = snapshot
-            self.errors.removeValue(forKey: provider)
-          case let .failure(error): self.errors[provider] = error
-          }
+        for (provider, snapshot) in fetched.snapshots {
+          self.snapshots[provider] = snapshot
+          self.errors.removeValue(forKey: provider)
+        }
+        for (provider, error) in fetched.errors {
+          self.errors[provider] = error
         }
         self.fetching = false
         self.rebuildMenu()
+        self.publishWebSnapshot()
       }
+    }
+  }
+
+  /// Та же сводка, что в меню, — в limits.json для страницы на телефоне.
+  /// Ошибка записи не должна мешать приложению показывать лимиты.
+  private func publishWebSnapshot() {
+    do {
+      try WebSnapshotStore.write(snapshots: snapshots, errors: errors)
+    } catch {
+      NSLog("AI Code Limits: не удалось записать limits.json: %@", error.localizedDescription)
     }
   }
 
@@ -249,7 +252,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Нет данных", action: nil, keyEquivalent: "")
       }
       if let error = errors[provider] {
-        let item = menu.addItem(withTitle: message(error), action: nil, keyEquivalent: "")
+        let item = menu.addItem(withTitle: usageMessage(error), action: nil, keyEquivalent: "")
         item.isEnabled = false
       } else if snapshots[provider] == nil {
         menu.addItem(withTitle: "Загрузка…", action: nil, keyEquivalent: "")
@@ -295,10 +298,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private func freshness(_ timestamp: Date) -> String {
     Date().timeIntervalSince(timestamp) < 60 ? "только что"
       : RelativeDateTimeFormatter().localizedString(for: timestamp, relativeTo: Date())
-  }
-
-  private func message(_ error: Error) -> String {
-    (error as? UsageError)?.errorDescription ?? error.localizedDescription
   }
 
   @objc private func openDashboard(_ sender: NSMenuItem) {

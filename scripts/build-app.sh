@@ -29,5 +29,7 @@ pkill -x CodingLimitsMenuBar && while pgrep -x CodingLimitsMenuBar >/dev/null; d
 rm -rf "/Applications/Coding Limits.app"
 rm -rf "$installed"
 ditto "$output" "$installed"
+"$root/scripts/install-web.sh" >/dev/null
 open "$installed"
 echo "$installed"
+echo "web: https://limits.mac.lan (статика в ~/.machine/limits)"

@@ -44,12 +44,29 @@
 
 Собирает `dist/AI Code Limits.app`, заменяет `/Applications/AI Code Limits.app` и запускает её. Без `--install` — только сборка. При установке убирается старое приложение `Coding Limits.app` (прежнее имя проекта).
 
+## С телефона
+
+Приложение при каждом обновлении (раз в 2 минуты) пишет ту же сводку в `~/.machine/limits/limits.json` — без cookie и токенов, только проценты, окна и время сброса. Рядом лежит статическая страница из `web/`; её ставит `scripts/install-web.sh`, а `build-app.sh --install` вызывает его сам.
+
+Отдаёт страницу Caddy из `~/dev/machine` по адресу `https://limits.mac.lan` (vhost `limits.mac.lan` в `config/caddy/Caddyfile`). Доступ закрыт сниппетом `lan_allow`, как у `opencode.mac.lan` и `pi.mac.lan`: только Mac, iPhone по Wi-Fi и `opi` для VPN. На iPhone откройте адрес в Safari → «Поделиться» → «На экран Домой» — страница установится как PWA.
+
+Отдельного сервера нет: Caddy отдаёт статику, приложение — только JSON-файл. Если приложение на Mac не запущено, страница покажет последние данные и предупреждение об их устаревании.
+
+Каталог можно переопределить переменной `AI_CODE_LIMITS_WEB_DIR` — например, для проверки без установки:
+
+```bash
+dir="${TMPDIR:-/tmp}/limits"
+AI_CODE_LIMITS_WEB_DIR="$dir" ./.build/release/AICodeLimitsMenuBar --write-web
+python3 -m http.server --bind 127.0.0.1 --directory "$dir" 8000
+```
+
 ## Проверка и диагностика
 
 ```bash
 swift build
 ./.build/release/AICodeLimitsMenuBar --snapshot
+./.build/release/AICodeLimitsMenuBar --json
 ./.build/release/AICodeLimitsMenuBar --raw
 ```
 
-`--snapshot` печатает разобранные окна, `--raw` — ответы API. Токены и cookie в вывод не попадают.
+`--snapshot` печатает разобранные окна, `--json` — тот же снимок в формате страницы, `--raw` — ответы API. `--write-web` пишет `limits.json` в каталог страницы и печатает путь. Токены и cookie в вывод не попадают.
